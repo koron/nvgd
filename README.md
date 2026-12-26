@@ -281,6 +281,11 @@ others are forbidden.  Otherwise, all paths are accessible.
 When `forbiddens` are given, those paths can't be accessed even if it is under
 path in `locations`.
 
+`locations` and `forbiddens` are compared lexically after cleaning the paths
+(`..`, `.` and redundant separators are normalized), on path-component
+boundaries. Symlinks are not resolved, so a symlink inside a `locations`
+path may lead outside of it.
+
 If the value of `use_unixtime` property is set to true, UNIX time will be used
 instead of RFC1123 for all time expressions: `modified_at` or so.
 
