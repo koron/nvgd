@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -82,6 +83,65 @@ func TestLZ4(t *testing.T) {
 		t.Errorf("content of \"testdata/file_test.lz4\" is unexpected: %q", s)
 	}
 	assert.Equal(t, "testdata/file_test", stripped, "unmatch stripped")
+}
+
+func TestMatch(t *testing.T) {
+	sep := string(filepath.Separator)
+	cases := []struct {
+		path string
+		base []string
+		want bool
+	}{
+		{"/allowed/ok.txt", []string{"/allowed"}, true},
+		{"/allowed", []string{"/allowed"}, true},
+		{"/allowed/", []string{"/allowed"}, true},
+		{"/allowed/ok.txt", []string{"/allowed/"}, true},
+		{"/allowed/../outside.txt", []string{"/allowed"}, false},
+		{"/allowed/./ok.txt", []string{"/allowed"}, true},
+		{"/allowed//ok.txt", []string{"/allowed"}, true},
+		{"/allowed-secret/key.txt", []string{"/allowed"}, false},
+		{"/allowed/ok.txt", []string{"/other"}, false},
+		{"/anything", []string{sep}, true},
+		{"/allowed/ok.txt", []string{"/allowed/../allowed"}, true},
+		{"/allowed/ok.txt", nil, true}, // empty list handled by caller via defaultValue
+	}
+	for _, c := range cases {
+		if got := match(c.path, c.base, true); got != c.want {
+			t.Errorf("match(%q, %v) = %v, want %v", c.path, c.base, got, c.want)
+		}
+	}
+	// Empty list returns defaultValue.
+	if match("/x", nil, false) {
+		t.Errorf("match with empty list should return defaultValue false")
+	}
+}
+
+func TestIsAccessible(t *testing.T) {
+	fc := FileConfig{
+		Locations:  []string{"/allowed"},
+		Forbiddens: []string{"/allowed/forbidden.txt"},
+	}
+	cases := []struct {
+		path string
+		want bool
+	}{
+		{"/allowed/ok.txt", true},
+		{"/allowed/forbidden.txt", false},
+		{"/allowed/./forbidden.txt", false},
+		{"/allowed/../outside.txt", false},
+		{"/allowed-secret/key.txt", false},
+		{"/outside.txt", false},
+	}
+	for _, c := range cases {
+		if got := fc.isAccessible(c.path); got != c.want {
+			t.Errorf("isAccessible(%q) = %v, want %v", c.path, got, c.want)
+		}
+	}
+	// No restrictions: everything accessible.
+	var open FileConfig
+	if !open.isAccessible("/anywhere/at/all") {
+		t.Errorf("empty config should allow all paths")
+	}
 }
 
 func TestActualOpenGlobNoMatch(t *testing.T) {

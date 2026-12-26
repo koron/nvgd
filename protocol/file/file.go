@@ -52,12 +52,30 @@ type FileConfig struct {
 	UseUnixtime bool `yaml:"use_unixtime"`
 }
 
+// match reports whether path is equal to, or under, any of paths.
+// Both sides are cleaned with filepath.Clean, so "..", "." and redundant
+// separators in either the request or the configuration cannot bypass the
+// check, and the comparison is made on a path-component boundary: a base of
+// "/allowed" does not match "/allowed-secret".
+// Note: symlinks are not resolved; this is a lexical check only.
 func match(path string, paths []string, defaultValue bool) bool {
 	if len(paths) == 0 {
 		return defaultValue
 	}
+	cleaned := filepath.Clean(path)
 	for _, s := range paths {
-		if strings.HasPrefix(path, s) {
+		if s == "" {
+			continue
+		}
+		base := filepath.Clean(s)
+		if cleaned == base {
+			return true
+		}
+		prefix := base
+		if !strings.HasSuffix(prefix, string(filepath.Separator)) {
+			prefix += string(filepath.Separator)
+		}
+		if strings.HasPrefix(cleaned, prefix) {
 			return true
 		}
 	}
@@ -100,7 +118,7 @@ func (f *File) actualOpen(u *url.URL, keepCompress bool) (*resource.Resource, er
 	case 0:
 		return nil, fmt.Errorf("no matches: %s", name)
 	case 1:
-		return f.openOne(name, keepCompress)
+		return f.openOne(m[0], keepCompress)
 	}
 	return f.openMulti(m, name, keepCompress)
 }
